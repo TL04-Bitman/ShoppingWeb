@@ -1,0 +1,14 @@
+*.local
+.env
+.env.local
+*.log
+.edge-profile*
+screenshot-*.png
+playwright-install.log
+node_modules
+dist
+dist-ssr
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*

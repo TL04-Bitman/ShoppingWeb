@@ -1,0 +1,321 @@
+// 好物易购 · Prisma schema（MySQL�?
+// 与前�?src/types.ts、src/data 数据结构对齐；金额一律整数分�?
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductStatus {
+  draft
+  active
+  archived
+}
+
+enum OrderStatus {
+  pending_payment
+  pending_shipment
+  pending_receipt
+  completed
+  cancelled
+}
+
+enum PaymentMethod {
+  online
+  cod
+}
+
+enum DeliveryMethod {
+  standard
+  express
+}
+
+enum ReviewStatus {
+  pending
+  published
+  hidden
+}
+
+enum MessageStatus {
+  new
+  processing
+  resolved
+}
+
+enum CodeChannel {
+  email
+  sms
+}
+
+model Category {
+  id            Int           @id @default(autoincrement())
+  slug          String        @unique
+  nameZh        String
+  nameEn        String
+  taglineZh     String        @default("")
+  taglineEn     String        @default("")
+  icon          String
+  palette       Json
+  sortOrder     Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  subcategories Subcategory[]
+  products      Product[]
+}
+
+model Subcategory {
+  id         Int       @id @default(autoincrement())
+  categoryId Int
+  slug       String
+  nameZh     String
+  nameEn     String
+  sortOrder  Int       @default(0)
+  category   Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@unique([categoryId, slug])
+}
+
+model Product {
+  id                  Int        @id @default(autoincrement())
+  sku                 String        @unique
+  categoryId          Int
+  subcategoryId       Int?
+  nameZh              String
+  nameEn              String
+  descriptionZh       String        @default("")
+  descriptionEn       String        @default("")
+  specZh              String        @default("")
+  specEn              String        @default("")
+  priceCents          Int
+  compareAtPriceCents Int?
+  currency            String        @default("CNY")
+  stock               Int           @default(0)
+  salesCount          Int           @default(0)
+  badge               String?
+  status              ProductStatus @default(active)
+  rating              Float         @default(0)
+  reviewCount         Int           @default(0)
+  tags                Json
+  palette             Json
+  highlights          Json
+  details             Json
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  deletedAt           DateTime?
+  category            Category      @relation(fields: [categoryId], references: [id])
+  subcategory         Subcategory?  @relation(fields: [subcategoryId], references: [id])
+  variants            VariantGroup[]
+  specs               ProductSpec[]
+  reviews             Review[]
+  cartItems           CartItem[]
+  orderItems          OrderItem[]
+
+  @@index([categoryId, status])
+  @@index([salesCount])
+}
+
+model VariantGroup {
+  id        Int          @id @default(autoincrement())
+  productId Int
+  code      String
+  nameZh    String
+  nameEn    String
+  sortOrder Int             @default(0)
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options   VariantOption[]
+
+  @@unique([productId, code])
+}
+
+model VariantOption {
+  id              Int        @id @default(autoincrement())
+  groupId         Int
+  code            String
+  labelZh         String
+  labelEn         String
+  extraPriceCents Int           @default(0)
+  stock           Int           @default(0)
+  sortOrder       Int           @default(0)
+  group           VariantGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, code])
+}
+
+model ProductSpec {
+  id        Int  @id @default(autoincrement())
+  productId Int
+  labelZh   String
+  labelEn   String
+  valueZh   String
+  valueEn   String
+  sortOrder Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id          Int       @id @default(autoincrement())
+  productId   Int
+  userId      Int?
+  displayName String
+  rating      Int
+  variantText String       @default("")
+  contentZh   String
+  contentEn   String
+  status      ReviewStatus @default(published)
+  createdAt   DateTime     @default(now())
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId, status, createdAt])
+}
+
+model User {
+  id          Int     @id @default(autoincrement())
+  email       String?    @unique
+  phone       String?    @unique
+  displayName String     @default("")
+  status      String     @default("active")
+  createdAt   DateTime   @default(now())
+  lastLoginAt DateTime?
+  addresses   Address[]
+  reviews     Review[]
+  orders      Order[]
+  cart        Cart?
+}
+
+model VerificationCode {
+  id           Int      @id @default(autoincrement())
+  target       String
+  channel      CodeChannel
+  purpose      String      @default("login")
+  codeHash     String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int         @default(0)
+  createdAt    DateTime    @default(now())
+
+  @@index([target, purpose, createdAt])
+}
+
+model Address {
+  id         Int    @id @default(autoincrement())
+  userId     Int
+  recipient  String
+  phone      String
+  province   String
+  city       String
+  district   String
+  detail     String
+  postalCode String?
+  isDefault  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Cart {
+  id          Int     @id @default(autoincrement())
+  userId      Int?       @unique
+  anonymousId String?    @unique
+  updatedAt   DateTime   @updatedAt
+  items       CartItem[]
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CartItem {
+  id         Int   @id @default(autoincrement())
+  cartId     Int
+  productId  Int
+  variantKey String
+  optionIds  Json
+  quantity   Int
+  selected   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  cart       Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId, variantKey])
+}
+
+model Order {
+  id               Int              @id @default(autoincrement())
+  orderNo          String           @unique
+  userId           Int
+  status           OrderStatus
+  goodsAmountCents Int
+  shippingFeeCents Int              @default(0)
+  discountCents    Int              @default(0)
+  totalAmountCents Int
+  currency         String           @default("CNY")
+  deliveryMethod   DeliveryMethod
+  paymentMethod    PaymentMethod
+  note             String?
+  addressSnapshot  Json
+  idempotencyKey   String?
+  createdAt        DateTime         @default(now())
+  paidAt           DateTime?
+  shippedAt        DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  user             User             @relation(fields: [userId], references: [id])
+  items            OrderItem[]
+  statusLogs       OrderStatusLog[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id             Int      @id @default(autoincrement())
+  orderId        Int
+  productId      Int?
+  skuSnapshot    String
+  nameZhSnapshot String
+  nameEnSnapshot String
+  specZhSnapshot String   @default("")
+  specEnSnapshot String   @default("")
+  optionSnapshot Json
+  category       String
+  palette        Json
+  unitPriceCents Int
+  quantity       Int
+  subtotalCents  Int
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model OrderStatusLog {
+  id         Int         @id @default(autoincrement())
+  orderId    Int
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  note       String?
+  actor      String      @default("system")
+  createdAt  DateTime    @default(now())
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model ContactMessage {
+  id        Int           @id @default(autoincrement())
+  userId    Int?
+  name      String
+  contact   String
+  topic     String
+  message   String
+  status    MessageStatus @default(new)
+  createdAt DateTime      @default(now())
+
+  @@index([status, createdAt])
+}
